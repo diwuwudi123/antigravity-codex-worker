@@ -75,14 +75,22 @@ The wrapper prints thread ID, available token totals, and failure diagnostics.
 Successful coder/test/visual runs print workspace Git status and diff statistics.
 These describe the supplied workspace, so inspect a managed worktree separately.
 
-For review choose one target (`--uncommitted`, `--base <branch>`, or
-`--commit <sha>`); `--title <text>` optionally labels a commit review.
+For review, choose **either** a native Git target (`--uncommitted`, `--base <branch>`, or
+`--commit <sha>`, with optional `--title <text>` and **no** `--spec-file`) **or** a custom
+prompt review (`--spec-file <file>` containing the requirements and selected diff, with **no**
+Git target flag). Codex CLI rejects combining `[PROMPT]` (`-`) with Git review target flags.
 Add `--structured-review` for the bundled [review schema](resources/review-schema.json),
 or supply `--output-schema <file>` in any mode, including resume.
 An explicit schema overrides the structured-review default.
 
 ```bash
+# Native Git diff review (no --spec-file)
 bash <skill-dir>/scripts/run-codex.sh --mode review --uncommitted \
+  --structured-review --work-dir <workspace> \
+  --summary-file <workspace>/.codex-tasks/001-review.json
+
+# Custom spec / independent review (requirements + diff in --spec-file, no Git target flag)
+bash <skill-dir>/scripts/run-codex.sh --mode review \
   --structured-review --work-dir <workspace> \
   --spec-file <workspace>/.codex-tasks/001-review-spec.md \
   --summary-file <workspace>/.codex-tasks/001-review.json

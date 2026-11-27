@@ -52,7 +52,13 @@ bash scripts/run-codex.sh --mode coder --work-dir /path/to/repo \
   --summary-file /path/to/repo/.codex-tasks/001-summary.md \
   --thread-file /path/to/repo/.codex-tasks/001.thread --timeout 600
 
+# Native Git diff review (omit --spec-file; Codex CLI rejects [PROMPT] with Git target flags)
 bash scripts/run-codex.sh --mode review --uncommitted --structured-review \
+  --work-dir /path/to/repo \
+  --summary-file /path/to/repo/.codex-tasks/001-review.json
+
+# Custom prompt-driven review (include requirements and diff in --spec-file; omit Git target flags)
+bash scripts/run-codex.sh --mode review --structured-review \
   --work-dir /path/to/repo --spec-file /path/to/repo/.codex-tasks/001-review-spec.md \
   --summary-file /path/to/repo/.codex-tasks/001-review.json
 

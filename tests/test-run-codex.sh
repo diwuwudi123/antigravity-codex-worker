@@ -164,17 +164,28 @@ developer_instructions = "ROLE_INSTRUCTIONS"
     def test_review_targets_structured_explicit_schema(self):
         for target in [ ['--uncommitted'],['--base','main'],['--commit','deadbeef','--title','Review title'] ]:
             with self.subTest(target=target):
-                self.call('--mode','review',*target,'--structured-review',task=True)
+                self.call('--mode','review',*target,'--structured-review','--work-dir',str(self.work),'--summary-file',str(self.summary))
                 capture=self.captured()
                 self.assertEqual(capture['args'][:2],['exec','review'])
                 for value in target: self.assertIn(value,capture['args'])
                 self.assertIn(str(ROOT/'resources/review-schema.json'),capture['args'])
-                self.assertIn('code-improvement-advisor.toml',capture['stdin'])
+                self.assertNotIn('-',capture['args'])
+                self.assertEqual(capture['stdin'],'')
                 self.assertNotIn('--sandbox',capture['args'])
+                conflict=self.call('--mode','review',*target,'--structured-review',task=True,code=2)
+                self.assertIn('cannot be combined',conflict.stderr)
+        self.call('--mode','review','--structured-review',task=True)
+        capture=self.captured()
+        self.assertEqual(capture['args'][:2],['exec','review'])
+        self.assertEqual(capture['args'][-1],'-')
+        self.assertIn('code-improvement-advisor.toml',capture['stdin'])
+        self.assertIn(str(ROOT/'resources/review-schema.json'),capture['args'])
         custom=self.root/'custom.json'
         custom.write_text('{}')
         self.call('--mode','review','--structured-review','--output-schema',str(custom),task=True)
         self.assertIn(str(custom),self.captured()['args'])
+        self.assertEqual(self.captured()['args'][-1],'-')
+        self.call('--mode','review','--work-dir',str(self.work),'--summary-file',str(self.summary),code=2)
 
     def test_other_modes_overrides_images_worktree(self):
         for mode in ['test','visual','research']:

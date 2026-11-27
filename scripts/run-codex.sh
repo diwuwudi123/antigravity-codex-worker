@@ -237,9 +237,26 @@ if [[ -z "$AGENT" && "$NO_AGENT" -eq 0 ]]; then
   esac
 fi
 
-if [[ -z "$SPEC_FILE" || -z "$SUMMARY_FILE" ]]; then
-  echo "[CODEX-WORKER] --spec-file and --summary-file are required." >&2
+HAS_REVIEW_TARGET=0
+if [[ "$REVIEW_UNCOMMITTED" -eq 1 || -n "$REVIEW_BASE" || -n "$REVIEW_COMMIT" ]]; then
+  HAS_REVIEW_TARGET=1
+fi
+
+if [[ -z "$SUMMARY_FILE" ]]; then
+  echo "[CODEX-WORKER] --summary-file is required." >&2
   exit 2
+fi
+
+if [[ "$MODE" == "review" && "$HAS_REVIEW_TARGET" -eq 1 ]]; then
+  if [[ -n "$SPEC_FILE" ]]; then
+    echo "[CODEX-WORKER] In --mode review, --spec-file cannot be combined with --uncommitted, --base, or --commit (Codex CLI rejects [PROMPT] with Git review targets). Omit --spec-file for native Git review, or omit Git target flags and put requirements + diff in --spec-file for custom review." >&2
+    exit 2
+  fi
+else
+  if [[ -z "$SPEC_FILE" ]]; then
+    echo "[CODEX-WORKER] --spec-file and --summary-file are required." >&2
+    exit 2
+  fi
 fi
 
 if [[ ! -d "$WORK_DIR" ]]; then
@@ -247,7 +264,7 @@ if [[ ! -d "$WORK_DIR" ]]; then
   exit 2
 fi
 
-if [[ ! -s "$SPEC_FILE" ]]; then
+if [[ -n "$SPEC_FILE" && ! -s "$SPEC_FILE" ]]; then
   echo "[CODEX-WORKER] Spec file missing or empty: $SPEC_FILE" >&2
   exit 2
 fi
@@ -266,7 +283,9 @@ if [[ -n "$OUTPUT_SCHEMA" ]]; then
 fi
 # Resolve caller-relative paths before the subprocess changes its working directory.
 WORK_DIR="$(cd "$WORK_DIR" && pwd)"
-SPEC_FILE="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$SPEC_FILE")"
+if [[ -n "$SPEC_FILE" ]]; then
+  SPEC_FILE="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$SPEC_FILE")"
+fi
 SUMMARY_FILE="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$SUMMARY_FILE")"
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEMP_DIR"' EXIT
@@ -390,18 +409,21 @@ if [[ -n "$RESUME_THREAD" || "$RESUME_LAST" -eq 1 ]]; then
   IS_RESUME=1
 fi
 
-# Prepend sub-agent developer_instructions on initial run (skip on resume to avoid duplicating instructions)
-INPUT_SPEC="$SPEC_FILE"
+# Prepend sub-agent developer_instructions on initial run (skip on resume or native Git review without stdin prompt)
+INPUT_SPEC="/dev/null"
 COMBINED_SPEC=""
-if [[ "$IS_RESUME" -eq 0 && -n "$AGENT_INSTRUCTIONS_FILE" && -s "$AGENT_INSTRUCTIONS_FILE" ]]; then
-  COMBINED_SPEC="$TEMP_DIR/combined-spec"
-  {
-    printf "# Active Sub-Agent Role & Constraints (loaded from %s)\n\n" "$AGENT_TOML"
-    cat "$AGENT_INSTRUCTIONS_FILE"
-    printf "\n---\n\n"
-    cat "$SPEC_FILE"
-  } > "$COMBINED_SPEC"
-  INPUT_SPEC="$COMBINED_SPEC"
+if [[ -n "$SPEC_FILE" ]]; then
+  INPUT_SPEC="$SPEC_FILE"
+  if [[ "$IS_RESUME" -eq 0 && -n "$AGENT_INSTRUCTIONS_FILE" && -s "$AGENT_INSTRUCTIONS_FILE" ]]; then
+    COMBINED_SPEC="$TEMP_DIR/combined-spec"
+    {
+      printf "# Active Sub-Agent Role & Constraints (loaded from %s)\n\n" "$AGENT_TOML"
+      cat "$AGENT_INSTRUCTIONS_FILE"
+      printf "\n---\n\n"
+      cat "$SPEC_FILE"
+    } > "$COMBINED_SPEC"
+    INPUT_SPEC="$COMBINED_SPEC"
+  fi
 fi
 
 # Build command arguments according to codex-cli 0.172+ subcommand grammar
@@ -435,7 +457,11 @@ if [[ "$MODE" == "review" ]]; then
   if [[ -n "$REASONING_EFFORT" ]]; then
     ARGS+=("-c" "model_reasoning_effort=\"$REASONING_EFFORT\"")
   fi
-  ARGS+=(${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} "--json" "--output-last-message" "$SUMMARY_FILE" "-")
+  if [[ "$HAS_REVIEW_TARGET" -eq 1 ]]; then
+    ARGS+=(${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} "--json" "--output-last-message" "$SUMMARY_FILE")
+  else
+    ARGS+=(${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} "--json" "--output-last-message" "$SUMMARY_FILE" "-")
+  fi
 elif [[ "$IS_RESUME" -eq 1 ]]; then
   ARGS+=("resume")
   if [[ "$WORKTREE" -eq 1 ]]; then
@@ -484,7 +510,7 @@ echo "[CODEX-WORKER] Binary  : $CODEX_BIN"
 echo "[CODEX-WORKER] Mode    : $MODE | Agent: ${AGENT_TOML:-(none)} | Sandbox: $SANDBOX | Worktree: $WORKTREE | Resume: ${RESUME_THREAD:-$RESUME_LAST}"
 echo "[CODEX-WORKER] WorkDir : $WORK_DIR"
 echo "[CODEX-WORKER] Model   : ${MODEL:-(config.toml default)} | Effort: ${REASONING_EFFORT:-(config.toml default)}"
-echo "[CODEX-WORKER] Spec    : $SPEC_FILE"
+echo "[CODEX-WORKER] Spec    : ${SPEC_FILE:-(none; native git review)}"
 echo "[CODEX-WORKER] Summary : $SUMMARY_FILE"
 echo "------------------------------------------------------------"
 
