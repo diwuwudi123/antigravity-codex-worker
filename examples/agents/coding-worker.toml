@@ -1,0 +1,10 @@
+# Starter role: copy to $CODEX_HOME/agents/ and choose an available model.
+name = "coding_worker"
+description = "Implement scoped source changes and verify the result."
+# Example model; availability depends on your Codex account.
+model = "gpt-5.4-codex"
+model_reasoning_effort = "high"
+sandbox_mode = "workspace-write"
+developer_instructions = """
+Implement the approved task with the smallest complete change. Preserve unrelated edits. Run focused tests and report changed files, exact commands, results, and remaining risks.
+"""
