@@ -11,13 +11,21 @@ Install and authenticate [Codex CLI](https://github.com/openai/codex).
 Your CLI must support `exec`, `exec review`, `exec resume`, `--output-schema`,
 and `--worktree` for the corresponding features. No GNU `timeout` is required.
 
-Place this skill under `~/.agents/skills/codex-worker`, then run:
+Install this skill into one of Antigravity's skill directories:
+
+- **Antigravity official global directory**: `~/.gemini/config/skills/codex-worker/`
+- **Project-local directory** (shared with one repo): `<project-root>/.agents/skills/codex-worker/`
+- **Cross-agent global directory** (used by `npx skills add` and also discovered by Antigravity): `~/.agents/skills/codex-worker/`
+
+Then run from inside the installed skill directory:
 
 ```bash
 bash scripts/setup.sh
 bash scripts/run-codex.sh --doctor
 bash scripts/run-codex.sh --list-agents
 ```
+
+Note that `--doctor` verifies the local wrapper, Codex CLI, Python, and TOML configs — not whether Antigravity discovered the skill. To confirm Antigravity loaded it, open `/skills` in Antigravity inside a project and verify `codex-worker` appears with the expected path.
 
 `scripts/setup.sh` interactively asks how you prefer to delegate tasks and writes an
 idempotent managed block into `~/.gemini/config/GEMINI.md` (preserving your other rules):
